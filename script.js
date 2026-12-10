@@ -1,17 +1,13 @@
 const API = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
     ? "http://localhost:5000/api"
-    : "https://event-registration-portal-rho.vercel.app/api";
+    : `${window.location.origin}/api`;
 
 async function apiRequest(path, options = {}) {
     const headers = { ...(options.headers || {}) };
     const adminKey = sessionStorage.getItem("adminKey");
     if (adminKey) headers["x-admin-key"] = adminKey;
 
-    const response = await fetch(`${API}${path}`, {
-        ...options,
-        headers
-    });
-
+    const response = await fetch(`${API}${path}`, { ...options, headers });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.message || `Request failed (${response.status})`);
     return data;
@@ -38,9 +34,9 @@ async function login() {
         sessionStorage.setItem("name", data.name);
         sessionStorage.setItem("email", data.email);
         sessionStorage.setItem("rollno", data.rollno);
-        window.location.href = "Dashboard.html";
+        window.location.assign(new URL("Dashboard.html", window.location.href));
     } catch (error) {
-        alert(error.message);
+        alert(`Login failed: ${error.message}. Check that the API and database are running.`);
     }
 }
 
@@ -49,45 +45,39 @@ async function loadEvents() {
         const events = await apiRequest("/students/events");
         const container = document.getElementById("events");
         container.replaceChildren();
-
         events.forEach(event => {
             const card = document.createElement("div");
             card.className = "event-card";
-
             const title = document.createElement("h3");
             title.textContent = event.name;
             const details = document.createElement("p");
             details.textContent = `${event.date} | ${event.venue}`;
             const description = document.createElement("p");
             description.textContent = event.description;
-
             const button = document.createElement("button");
             button.textContent = "Register";
             button.addEventListener("click", () => goRegister(event._id));
-
             card.append(title, details, description, button);
             container.appendChild(card);
         });
     } catch (error) {
-        alert(error.message);
+        alert(`Unable to load events: ${error.message}`);
     }
 }
 
 function goRegister(id) {
     sessionStorage.setItem("eventId", id);
-    window.location = "register.html";
+    window.location.assign(new URL("register.html", window.location.href));
 }
 
 async function registerEvent() {
     const dept = document.getElementById("dept").value.trim();
     const msg = document.getElementById("msg");
-
     if (!dept) {
         msg.textContent = "Please enter department";
         msg.style.color = "red";
         return;
     }
-
     if (!sessionStorage.getItem("studentId") || !sessionStorage.getItem("eventId")) {
         msg.textContent = "Student or event session is missing. Please login again.";
         msg.style.color = "red";
@@ -104,10 +94,9 @@ async function registerEvent() {
                 department: dept
             })
         });
-
         msg.textContent = "Successfully Registered!";
         msg.style.color = "green";
-        setTimeout(() => { window.location.href = "Dashboard.html"; }, 1500);
+        setTimeout(() => window.location.assign(new URL("Dashboard.html", window.location.href)), 1500);
     } catch (error) {
         msg.textContent = error.message;
         msg.style.color = "red";
@@ -117,7 +106,6 @@ async function registerEvent() {
 async function adminLogin() {
     const username = document.getElementById("username").value.trim();
     const password = document.getElementById("password").value;
-
     if (!username || !password) {
         alert("Please enter username and password");
         return;
@@ -130,9 +118,9 @@ async function adminLogin() {
             body: JSON.stringify({ username, password })
         });
         sessionStorage.setItem("adminKey", data.adminKey);
-        window.location.href = "admin_dashboard.html";
+        window.location.assign(new URL("admin_dashboard.html", window.location.href));
     } catch (error) {
-        alert(error.message);
+        alert(`Admin login failed: ${error.message}`);
     }
 }
 
@@ -141,12 +129,10 @@ async function addEvent() {
     const date = document.getElementById("date").value.trim();
     const venue = document.getElementById("venue").value.trim();
     const description = document.getElementById("desc").value.trim();
-
     if (!name || !date || !venue) {
         alert("Event name, date and venue are required");
         return;
     }
-
     try {
         await apiRequest("/admin/addEvent", {
             method: "POST",
@@ -167,34 +153,28 @@ async function addEvent() {
 
 async function loadAdminEvents() {
     if (!sessionStorage.getItem("adminKey")) {
-        window.location.href = "admin.html";
+        window.location.assign(new URL("admin.html", window.location.href));
         return;
     }
-
     try {
         const events = await apiRequest("/admin/events");
         const container = document.getElementById("adminEvents");
         container.replaceChildren();
-
         events.forEach(event => {
             const card = document.createElement("div");
             card.className = "event-card";
-
             const title = document.createElement("h3");
             title.textContent = event.name;
             const details = document.createElement("p");
             details.textContent = `${event.date} | ${event.venue}`;
             const count = document.createElement("p");
             count.textContent = `Registered: ${event.participants.length}`;
-
             const viewButton = document.createElement("button");
             viewButton.textContent = "View Details";
             viewButton.addEventListener("click", () => showEventDetails(event));
-
             const deleteButton = document.createElement("button");
             deleteButton.textContent = "Delete";
             deleteButton.addEventListener("click", () => deleteEvent(event._id));
-
             card.append(title, details, count, viewButton, deleteButton);
             container.appendChild(card);
         });
@@ -216,15 +196,14 @@ async function deleteEvent(id) {
 }
 
 function adminPage() {
-    window.location = "admin.html";
+    window.location.assign(new URL("admin.html", window.location.href));
 }
 
 async function getStudentCount() {
     if (!sessionStorage.getItem("adminKey")) return;
-
     try {
         const data = await apiRequest("/admin/studentsCount");
-        document.getElementById("count").textContent = "Total Students: " + data.count;
+        document.getElementById("count").textContent = `Total Students: ${data.count}`;
     } catch (error) {
         alert(error.message);
     }
@@ -233,7 +212,6 @@ async function getStudentCount() {
 function showEventDetails(event) {
     const container = document.getElementById("eventDetails");
     container.replaceChildren();
-
     const title = document.createElement("h3");
     title.textContent = event.name;
     const date = document.createElement("p");
@@ -243,21 +221,16 @@ function showEventDetails(event) {
     const total = document.createElement("h4");
     total.textContent = `Total Students Registered: ${event.participants.length}`;
     container.append(title, date, venue, total);
-
     if (event.participants.length === 0) {
         const empty = document.createElement("p");
         empty.textContent = "No students registered yet";
         container.appendChild(empty);
         return;
     }
-
     const table = document.createElement("table");
     table.border = "1";
     const row = table.insertRow();
-    ["S.No", "Name", "Roll No"].forEach(text => {
-        row.insertCell().textContent = text;
-    });
-
+    ["S.No", "Name", "Roll No"].forEach(text => row.insertCell().textContent = text);
     event.participants.forEach((student, index) => {
         const participantRow = table.insertRow();
         participantRow.insertCell().textContent = index + 1;
