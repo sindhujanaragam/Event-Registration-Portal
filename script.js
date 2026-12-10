@@ -1,14 +1,15 @@
-const API = "https://event-registration-portal-rho.vercel.app/api";
+const API = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
+    ? "http://localhost:5000/api"
+    : "https://event-registration-portal-rho.vercel.app/api";
 
 async function apiRequest(path, options = {}) {
-    const response = await fetch(path.startsWith("http") ? path : `${API}${path}`, {
+    const headers = { ...(options.headers || {}) };
+    const adminKey = sessionStorage.getItem("adminKey");
+    if (adminKey) headers["x-admin-key"] = adminKey;
+
+    const response = await fetch(`${API}${path}`, {
         ...options,
-        headers: {
-            ...(options.headers || {}),
-            ...(localStorage.getItem("adminKey")
-                ? { "x-admin-key": localStorage.getItem("adminKey") }
-                : {})
-        }
+        headers
     });
 
     const data = await response.json().catch(() => ({}));
@@ -33,10 +34,10 @@ async function login() {
             body: JSON.stringify({ name, email, rollno })
         });
 
-        localStorage.setItem("studentId", data._id);
-        localStorage.setItem("name", data.name);
-        localStorage.setItem("email", data.email);
-        localStorage.setItem("rollno", data.rollno);
+        sessionStorage.setItem("studentId", data._id);
+        sessionStorage.setItem("name", data.name);
+        sessionStorage.setItem("email", data.email);
+        sessionStorage.setItem("rollno", data.rollno);
         window.location.href = "Dashboard.html";
     } catch (error) {
         alert(error.message);
@@ -59,6 +60,7 @@ async function loadEvents() {
             details.textContent = `${event.date} | ${event.venue}`;
             const description = document.createElement("p");
             description.textContent = event.description;
+
             const button = document.createElement("button");
             button.textContent = "Register";
             button.addEventListener("click", () => goRegister(event._id));
@@ -72,7 +74,7 @@ async function loadEvents() {
 }
 
 function goRegister(id) {
-    localStorage.setItem("eventId", id);
+    sessionStorage.setItem("eventId", id);
     window.location = "register.html";
 }
 
@@ -86,13 +88,19 @@ async function registerEvent() {
         return;
     }
 
+    if (!sessionStorage.getItem("studentId") || !sessionStorage.getItem("eventId")) {
+        msg.textContent = "Student or event session is missing. Please login again.";
+        msg.style.color = "red";
+        return;
+    }
+
     try {
         await apiRequest("/students/register", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                studentId: localStorage.getItem("studentId"),
-                eventId: localStorage.getItem("eventId"),
+                studentId: sessionStorage.getItem("studentId"),
+                eventId: sessionStorage.getItem("eventId"),
                 department: dept
             })
         });
@@ -121,7 +129,7 @@ async function adminLogin() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username, password })
         });
-        localStorage.setItem("adminKey", data.adminKey);
+        sessionStorage.setItem("adminKey", data.adminKey);
         window.location.href = "admin_dashboard.html";
     } catch (error) {
         alert(error.message);
@@ -130,7 +138,7 @@ async function adminLogin() {
 
 async function addEvent() {
     const name = document.getElementById("ename").value.trim();
-    const date = document.getElementById("date").value;
+    const date = document.getElementById("date").value.trim();
     const venue = document.getElementById("venue").value.trim();
     const description = document.getElementById("desc").value.trim();
 
@@ -158,6 +166,11 @@ async function addEvent() {
 }
 
 async function loadAdminEvents() {
+    if (!sessionStorage.getItem("adminKey")) {
+        window.location.href = "admin.html";
+        return;
+    }
+
     try {
         const events = await apiRequest("/admin/events");
         const container = document.getElementById("adminEvents");
@@ -186,6 +199,7 @@ async function loadAdminEvents() {
             container.appendChild(card);
         });
     } catch (error) {
+        if (error.message === "Unauthorized") sessionStorage.removeItem("adminKey");
         alert(error.message);
     }
 }
@@ -195,6 +209,7 @@ async function deleteEvent(id) {
     try {
         await apiRequest(`/admin/deleteEvent/${encodeURIComponent(id)}`, { method: "DELETE" });
         await loadAdminEvents();
+        await getStudentCount();
     } catch (error) {
         alert(error.message);
     }
@@ -205,6 +220,8 @@ function adminPage() {
 }
 
 async function getStudentCount() {
+    if (!sessionStorage.getItem("adminKey")) return;
+
     try {
         const data = await apiRequest("/admin/studentsCount");
         document.getElementById("count").textContent = "Total Students: " + data.count;
@@ -238,8 +255,7 @@ function showEventDetails(event) {
     table.border = "1";
     const row = table.insertRow();
     ["S.No", "Name", "Roll No"].forEach(text => {
-        const cell = row.insertCell();
-        cell.textContent = text;
+        row.insertCell().textContent = text;
     });
 
     event.participants.forEach((student, index) => {

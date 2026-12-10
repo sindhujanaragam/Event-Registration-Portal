@@ -8,8 +8,6 @@
     "dev": "node --watch server.js",
     "test": "echo \"No tests configured\" && exit 0"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {

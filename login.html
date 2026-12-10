@@ -1,20 +1,21 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<link rel="stylesheet" href="style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Event Sphere Login</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
 <div class="container">
-<h2>🎓 Event Sphere</h2>
+    <h2>🎓 Event Sphere</h2>
 
-<input id="name" placeholder="Name">
-<input id="email" placeholder="Email">
-<input id="rollno" placeholder="Roll No">
+    <input id="name" placeholder="Name" autocomplete="name">
+    <input id="email" type="email" placeholder="Email" autocomplete="email">
+    <input id="rollno" placeholder="Roll No" autocomplete="off">
 
-<button onclick="login()">Login</button>
-
-<p onclick="adminPage()">Login as Admin 🔑</p>
+    <button type="button" onclick="login()">Login</button>
+    <button type="button" onclick="adminPage()">Login as Admin 🔑</button>
 </div>
 
 <script src="script.js"></script>
