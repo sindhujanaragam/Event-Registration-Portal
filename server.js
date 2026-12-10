@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const path = require("path");
 
 const studentRoutes = require("./studentRoutes");
 const adminRoutes = require("./adminRoutes");
@@ -24,10 +25,17 @@ mongoose.connect(mongoUri)
         process.exit(1);
     });
 
+// Serve the frontend at the domain root instead of returning the API 404 JSON.
+app.get("/", (req, res) => {
+    res.sendFile(path.join(__dirname, "login.html"));
+});
+
 app.use("/api/students", studentRoutes);
 app.use("/api/admin", adminRoutes);
-
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
+
+// Allow direct navigation to frontend pages and assets (e.g. /Dashboard.html).
+app.use(express.static(__dirname));
 
 app.use((req, res) => res.status(404).json({ message: "Route not found" }));
 
