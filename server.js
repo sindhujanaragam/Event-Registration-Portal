@@ -2,19 +2,36 @@ const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 
-const studentRoutes = require("./routes/studentRoutes");
-const adminRoutes = require("./routes/adminRoutes");
+const studentRoutes = require("./studentRoutes");
+const adminRoutes = require("./adminRoutes");
 
 const app = express();
 
 app.use(express.json());
-app.use(cors());
+app.use(cors({ origin: process.env.CORS_ORIGIN || true }));
 
-mongoose.connect("mongodb://127.0.0.1:27017/eventPortal")
-.then(() => console.log("MongoDB Connected"))
-.catch(err => console.log(err));
+const mongoUri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/eventPortal";
+
+mongoose.connect(mongoUri)
+    .then(() => console.log("MongoDB Connected"))
+    .catch(err => {
+        console.error("MongoDB connection failed:", err.message);
+        process.exit(1);
+    });
 
 app.use("/api/students", studentRoutes);
 app.use("/api/admin", adminRoutes);
 
-app.listen(5000, () => console.log("Server running on port 5000"));
+app.get("/api/health", (req, res) => res.json({ status: "ok" }));
+
+app.use((req, res) => {
+    res.status(404).json({ message: "Route not found" });
+});
+
+app.use((err, req, res, next) => {
+    console.error(err);
+    res.status(500).json({ message: "Internal server error" });
+});
+
+const port = process.env.PORT || 5000;
+app.listen(port, () => console.log(`Server running on port ${port}`));

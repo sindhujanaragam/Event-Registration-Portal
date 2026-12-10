@@ -1,76 +1,79 @@
 // studentRoutes.js
 const express = require("express");
 const router = express.Router();
-const Student = require("../Models/Student");
-const Event = require("../Models/Event");
+const Student = require("./Student");
+const Event = require("./Event");
 
-// Student Login
 router.post("/login", async (req, res) => {
     try {
-        const { name, email, rollno } = req.body;
+        const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+        const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+        const rollno = typeof req.body.rollno === "string" ? req.body.rollno.trim() : "";
 
-        // Check if student exists
+        if (!name || !email || !rollno) {
+            return res.status(400).json({ message: "Name, email and roll number are required" });
+        }
+
         let student = await Student.findOne({ rollno });
         if (!student) {
-            // If not, create new student
             student = new Student({ name, email, rollno, registeredEvents: [] });
+            await student.save();
+        } else {
+            student.name = name;
+            student.email = email;
             await student.save();
         }
 
-        res.json(student);
-
+        res.json({ _id: student._id, name: student.name, email: student.email, rollno: student.rollno });
     } catch (err) {
-        console.log(err);
-        res.status(500).json({ error: "Login failed" });
+        console.error(err);
+        res.status(500).json({ message: "Login failed" });
     }
 });
 
-// Register for Event
 router.post("/register", async (req, res) => {
     try {
         const { studentId, eventId, department } = req.body;
 
-        const student = await Student.findById(studentId);
-        const event = await Event.findById(eventId);
+        if (!studentId || !eventId || !department || !department.trim()) {
+            return res.status(400).json({ message: "Student, event and department are required" });
+        }
+
+        const [student, event] = await Promise.all([
+            Student.findById(studentId),
+            Event.findById(eventId)
+        ]);
 
         if (!student || !event) {
-            return res.status(404).json({ error: "Student or Event not found" });
+            return res.status(404).json({ message: "Student or Event not found" });
         }
 
-        // Prevent duplicate registration
-        if (event.participants.includes(student._id)) {
-            return res.status(400).json({ error: "Already registered" });
+        if (event.participants.some(id => id.toString() === student._id.toString())) {
+            return res.status(400).json({ message: "Already registered" });
         }
 
-        // Add student to event participants
         event.participants.push(student._id);
-        await event.save();
-
-        // Add event to student's registeredEvents
         student.registeredEvents.push(event._id);
-        await student.save();
 
-        res.json({ message: "Successfully registered" });
+        await Promise.all([event.save(), student.save()]);
 
+        res.status(201).json({ message: "Successfully registered" });
     } catch (err) {
-        console.log(err);
-        res.status(500).json({ error: "Registration failed" });
+        console.error(err);
+        res.status(500).json({ message: "Registration failed" });
     }
 });
 
-// Get all events (for student dashboard)
 router.get("/events", async (req, res) => {
     try {
         const events = await Event.find().populate({
             path: "participants",
             select: "name rollno"
         });
-
         res.json(events);
-
     } catch (err) {
-        console.log(err);
-        res.status(500).json({ error: "Failed to fetch events" });
+        console.error(err);
+        res.status(500).json({ message: "Failed to fetch events" });
     }
 });
 

@@ -1,71 +1,95 @@
-const API = "http://localhost:5000/api";
+const API = "https://event-registration-portal-rho.vercel.app/api";
 
-// Student login
+async function apiRequest(path, options = {}) {
+    const response = await fetch(path.startsWith("http") ? path : `${API}${path}`, {
+        ...options,
+        headers: {
+            ...(options.headers || {}),
+            ...(localStorage.getItem("adminKey")
+                ? { "x-admin-key": localStorage.getItem("adminKey") }
+                : {})
+        }
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || `Request failed (${response.status})`);
+    return data;
+}
+
 async function login() {
-    const nameVal = document.getElementById("name").value;
-    const emailVal = document.getElementById("email").value;
-    const rollVal = document.getElementById("rollno").value;
+    const name = document.getElementById("name").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const rollno = document.getElementById("rollno").value.trim();
 
-    const res = await fetch("http://localhost:5000/api/students/login", {
-        method: "POST",
-        headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({
-            name: nameVal,
-            email: emailVal,
-            rollno: rollVal
-        })
-    });
-
-    const data = await res.json();
-
-  
-    localStorage.setItem("studentId", data._id);
-    localStorage.setItem("name", nameVal);
-    localStorage.setItem("email", emailVal);
-    localStorage.setItem("rollno", rollVal);
-
-    window.location.href = "Dashboard.html";
-}
-// Load events
-async function loadEvents() {
-    const res = await fetch(`${API}/students/events`);
-    const events = await res.json();
-
-    let html = "";
-    events.forEach(e => {
-        html += `
-        <div class="event-card">
-        <h3>${e.name}</h3>
-        <p>${e.date} | ${e.venue}</p>
-        <p>${e.description}</p>
-        <button onclick="goRegister('${e._id}')">Register</button>
-        </div>
-        `;
-    });
-
-    document.getElementById("events").innerHTML = html;
-}
-
-function goRegister(id){
-    localStorage.setItem("eventId", id);
-    window.location = "register.html";
-}
-
-// Register event
-async function registerEvent() {
-    const dept = document.getElementById("dept").value;
-
-    if (!dept) {
-        alert("Please enter department ❗");
+    if (!name || !email || !rollno) {
+        alert("Please enter name, email and roll number");
         return;
     }
 
     try {
-        const res = await fetch("http://localhost:5000/api/students/register", {
+        const data = await apiRequest("/students/login", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, email, rollno })
+        });
+
+        localStorage.setItem("studentId", data._id);
+        localStorage.setItem("name", data.name);
+        localStorage.setItem("email", data.email);
+        localStorage.setItem("rollno", data.rollno);
+        window.location.href = "Dashboard.html";
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function loadEvents() {
+    try {
+        const events = await apiRequest("/students/events");
+        const container = document.getElementById("events");
+        container.replaceChildren();
+
+        events.forEach(event => {
+            const card = document.createElement("div");
+            card.className = "event-card";
+
+            const title = document.createElement("h3");
+            title.textContent = event.name;
+            const details = document.createElement("p");
+            details.textContent = `${event.date} | ${event.venue}`;
+            const description = document.createElement("p");
+            description.textContent = event.description;
+            const button = document.createElement("button");
+            button.textContent = "Register";
+            button.addEventListener("click", () => goRegister(event._id));
+
+            card.append(title, details, description, button);
+            container.appendChild(card);
+        });
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+function goRegister(id) {
+    localStorage.setItem("eventId", id);
+    window.location = "register.html";
+}
+
+async function registerEvent() {
+    const dept = document.getElementById("dept").value.trim();
+    const msg = document.getElementById("msg");
+
+    if (!dept) {
+        msg.textContent = "Please enter department";
+        msg.style.color = "red";
+        return;
+    }
+
+    try {
+        await apiRequest("/students/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 studentId: localStorage.getItem("studentId"),
                 eventId: localStorage.getItem("eventId"),
@@ -73,168 +97,156 @@ async function registerEvent() {
             })
         });
 
-        const data = await res.json();
-        console.log(data);
-
-        document.getElementById("msg").innerText = "✅ Successfully Registered!";
-        document.getElementById("msg").style.color = "green";
-
-        setTimeout(() => {
-            window.location.href = "Dashboard.html";
-        }, 1500);
-
-    } catch (err) {
-        console.log(err);
-        document.getElementById("msg").innerText = "❌ Registration Failed";
-        document.getElementById("msg").style.color = "red";
+        msg.textContent = "Successfully Registered!";
+        msg.style.color = "green";
+        setTimeout(() => { window.location.href = "Dashboard.html"; }, 1500);
+    } catch (error) {
+        msg.textContent = error.message;
+        msg.style.color = "red";
     }
 }
 
-// Admin login
 async function adminLogin() {
-
-    const username = document.getElementById("username").value;
+    const username = document.getElementById("username").value.trim();
     const password = document.getElementById("password").value;
 
-    const res = await fetch(
-        "http://localhost:5000/api/admin/login",
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                username,
-                password
-            })
-        }
-    );
-
-    const data = await res.json();
-
-    if (res.ok) {
-
-        alert("Login Successful");
-
-        window.location.href = "admin_dashboard.html";
-
-    } else {
-
-        alert(data.message);
-
+    if (!username || !password) {
+        alert("Please enter username and password");
+        return;
     }
-}
-
-// Add event
-async function addEvent() {
-
-    const name = document.getElementById("ename").value;
-    const date = document.getElementById("date").value;
-    const venue = document.getElementById("venue").value;
-    const desc = document.getElementById("desc").value;
-
-    console.log(name, date, venue, desc); // 🔍 debug
 
     try {
-        const res = await fetch("http://localhost:5000/api/admin/addEvent", {
+        const data = await apiRequest("/admin/login", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                name: name,
-                date: date,
-                venue: venue,
-                description: desc
-            })
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password })
         });
-
-        const data = await res.json();
-        console.log(data); 
-
-        alert("Event Added Successfully ");
-
-        loadAdminEvents();
-
-    } catch (err) {
-        console.log(err);
-        alert("Error adding event ");
+        localStorage.setItem("adminKey", data.adminKey);
+        window.location.href = "admin_dashboard.html";
+    } catch (error) {
+        alert(error.message);
     }
 }
 
-// Load admin events
+async function addEvent() {
+    const name = document.getElementById("ename").value.trim();
+    const date = document.getElementById("date").value;
+    const venue = document.getElementById("venue").value.trim();
+    const description = document.getElementById("desc").value.trim();
+
+    if (!name || !date || !venue) {
+        alert("Event name, date and venue are required");
+        return;
+    }
+
+    try {
+        await apiRequest("/admin/addEvent", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, date, venue, description })
+        });
+        alert("Event Added Successfully");
+        document.getElementById("ename").value = "";
+        document.getElementById("date").value = "";
+        document.getElementById("venue").value = "";
+        document.getElementById("desc").value = "";
+        await loadAdminEvents();
+        await getStudentCount();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
 async function loadAdminEvents() {
-    const res = await fetch("http://localhost:5000/api/admin/events");
-    const events = await res.json();
+    try {
+        const events = await apiRequest("/admin/events");
+        const container = document.getElementById("adminEvents");
+        container.replaceChildren();
 
-    let html = "";
+        events.forEach(event => {
+            const card = document.createElement("div");
+            card.className = "event-card";
 
-    events.forEach(e => {
-        html += `
-        <div class="event-card">
-            <h3>${e.name}</h3>
-            <p>${e.date} | ${e.venue}</p>
+            const title = document.createElement("h3");
+            title.textContent = event.name;
+            const details = document.createElement("p");
+            details.textContent = `${event.date} | ${event.venue}`;
+            const count = document.createElement("p");
+            count.textContent = `Registered: ${event.participants.length}`;
 
-            <p>👥 Registered: ${e.participants.length}</p>
+            const viewButton = document.createElement("button");
+            viewButton.textContent = "View Details";
+            viewButton.addEventListener("click", () => showEventDetails(event));
 
-            <button onclick='showEventDetails(${JSON.stringify(e)})'>
-                View Details 
-            </button>
+            const deleteButton = document.createElement("button");
+            deleteButton.textContent = "Delete";
+            deleteButton.addEventListener("click", () => deleteEvent(event._id));
 
-            <button onclick="deleteEvent('${e._id}')">Delete</button>
-        </div>
-        `;
-    });
-
-    document.getElementById("adminEvents").innerHTML = html;
+            card.append(title, details, count, viewButton, deleteButton);
+            container.appendChild(card);
+        });
+    } catch (error) {
+        alert(error.message);
+    }
 }
-// Delete event
-async function deleteEvent(id){
-    await fetch(`${API}/admin/delete/${id}`, {method:"DELETE"});
-    loadAdminEvents();
+
+async function deleteEvent(id) {
+    if (!confirm("Delete this event?")) return;
+    try {
+        await apiRequest(`/admin/deleteEvent/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await loadAdminEvents();
+    } catch (error) {
+        alert(error.message);
+    }
 }
 
-function adminPage(){
-    window.location="admin.html";
+function adminPage() {
+    window.location = "admin.html";
 }
+
 async function getStudentCount() {
-    const res = await fetch("http://localhost:5000/api/admin/studentsCount");
-    const data = await res.json();
-
-    document.getElementById("count").innerText = "Total Students: " + data.count;
+    try {
+        const data = await apiRequest("/admin/studentsCount");
+        document.getElementById("count").textContent = "Total Students: " + data.count;
+    } catch (error) {
+        alert(error.message);
+    }
 }
+
 function showEventDetails(event) {
-    let html = `
-        <h3>${event.name}</h3>
-        <p>📅 ${event.date}</p>
-        <p>📍 ${event.venue}</p>
-        <h4>👥 Total Students Registered: ${event.participants.length}</h4>
-    `;
+    const container = document.getElementById("eventDetails");
+    container.replaceChildren();
+
+    const title = document.createElement("h3");
+    title.textContent = event.name;
+    const date = document.createElement("p");
+    date.textContent = `Date: ${event.date}`;
+    const venue = document.createElement("p");
+    venue.textContent = `Venue: ${event.venue}`;
+    const total = document.createElement("h4");
+    total.textContent = `Total Students Registered: ${event.participants.length}`;
+    container.append(title, date, venue, total);
 
     if (event.participants.length === 0) {
-        html += "<p>No students registered yet </p>";
-    } else {
-        html += `
-        <table border="1" style="width:100%; margin-top:15px; border-collapse: collapse;">
-            <tr style="background:#ffd6e8;">
-                <th>S.No</th>
-                <th>Name</th>
-                <th>Roll No</th>
-            </tr>
-        `;
-
-        event.participants.forEach((s, index) => {
-            html += `
-            <tr>
-                <td>${index + 1}</td>
-                <td>${s.name}</td>
-                <td>${s.rollno}</td>
-            </tr>
-            `;
-        });
-
-        html += "</table>";
+        const empty = document.createElement("p");
+        empty.textContent = "No students registered yet";
+        container.appendChild(empty);
+        return;
     }
 
-    document.getElementById("eventDetails").innerHTML = html;
+    const table = document.createElement("table");
+    table.border = "1";
+    const row = table.insertRow();
+    ["S.No", "Name", "Roll No"].forEach(text => {
+        const cell = row.insertCell();
+        cell.textContent = text;
+    });
+
+    event.participants.forEach((student, index) => {
+        const participantRow = table.insertRow();
+        participantRow.insertCell().textContent = index + 1;
+        participantRow.insertCell().textContent = student.name;
+        participantRow.insertCell().textContent = student.rollno;
+    });
+    container.appendChild(table);
 }
